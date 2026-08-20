@@ -17,6 +17,7 @@ jobs:
           port: ${{ secrets.SSH_PORT || 22 }}
           script: |
             set -e
+            export PATH="/root/.nvm/versions/node/v22.20.0/bin:$PATH"
             cd "${{ secrets.APP_DIR }}"
             git pull origin main
             npm ci --omit=dev
