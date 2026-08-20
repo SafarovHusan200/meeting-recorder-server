@@ -86,4 +86,22 @@ const uploadChunk = asyncHandler(async (req, res) => {
   }
 });
 
-module.exports = { uploadChunk };
+const deleteChunk = asyncHandler(async (req, res) => {
+  const { meetingId, chunkIndex: chunkIndexRaw } = req.params;
+  const chunkIndex = Number(chunkIndexRaw);
+  if (!Number.isInteger(chunkIndex) || chunkIndex < 0) {
+    throw new AppError('chunkIndex must be a non-negative integer', 400);
+  }
+
+  const chunk = await Chunk.findOneAndDelete({ meetingId, chunkIndex });
+  if (!chunk) {
+    throw new AppError('Chunk not found', 404);
+  }
+
+  await safeUnlink(chunk.filePath);
+  await Meeting.findByIdAndUpdate(meetingId, { $inc: { chunkCount: -1 } });
+
+  res.status(204).send();
+});
+
+module.exports = { uploadChunk, deleteChunk };

@@ -86,7 +86,44 @@
     border: 1px solid var(--border);
   }
   button.danger { background: var(--red); }
+  button.small { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
   button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .filter-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .filter-bar input,
+  .filter-bar select {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 13px;
+    width: 100%;
+  }
+  .filter-bar input::placeholder { color: var(--text-dim); }
+  .filter-bar .date-range {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .filter-bar .date-range label {
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .filter-bar .date-range .field {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .filter-bar input[type="datetime-local"] {
+    color-scheme: dark;
+  }
 
   .new-meeting-form {
     display: none;
@@ -234,6 +271,12 @@
     white-space: nowrap;
   }
   .link:hover { text-decoration: underline; }
+  .row-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    white-space: nowrap;
+  }
 
   .placeholder {
     display: flex;
@@ -250,9 +293,12 @@
 <header>
   <div>
     <h1>Meeting Recorder — Dashboard</h1>
-    <div class="sub">Yig'ilishlar va audio chunklarni ko'rish, eshitish va yuklab olish</div>
+    <div class="sub">Yig'ilishlar va audio chunklarni ko'rish, qidirish, eshitish, yuklab olish va o'chirish</div>
   </div>
-  <button class="secondary" id="refreshBtn">Yangilash</button>
+  <div class="toolbar">
+    <button class="secondary" id="refreshBtn">Yangilash</button>
+    <button class="danger" id="logoutBtn">Chiqish</button>
+  </div>
 </header>
 
 <div class="layout">
@@ -268,6 +314,26 @@
         <button id="createBtn" style="flex:1">Yaratish</button>
         <button class="secondary" id="cancelCreateBtn">Bekor qilish</button>
       </div>
+    </div>
+
+    <div class="filter-bar">
+      <input type="text" id="searchInput" placeholder="Sarlavha bo'yicha qidirish..." />
+      <select id="statusFilter">
+        <option value="">Barcha holatlar</option>
+        <option value="recording">Yozilmoqda</option>
+        <option value="completed">Tugallangan</option>
+      </select>
+      <div class="date-range">
+        <div class="field">
+          <label for="fromInput">Dan</label>
+          <input type="datetime-local" id="fromInput" />
+        </div>
+        <div class="field">
+          <label for="toInput">Gacha</label>
+          <input type="datetime-local" id="toInput" />
+        </div>
+      </div>
+      <button class="secondary" id="clearFiltersBtn">Filtrlarni tozalash</button>
     </div>
 
     <div id="meetingsList"></div>
@@ -294,6 +360,10 @@ let state = {
   meetings: [],
   selectedId: null,
   pollTimer: null,
+  search: '',
+  status: '',
+  from: '',
+  to: '',
 };
 
 function fmtDate(d) {
@@ -320,7 +390,13 @@ async function api(path, opts) {
 }
 
 async function loadMeetings() {
-  const data = await api(`?page=${state.page}&limit=${state.limit}`);
+  const params = new URLSearchParams({ page: state.page, limit: state.limit });
+  if (state.search) params.set('search', state.search);
+  if (state.status) params.set('status', state.status);
+  if (state.from) params.set('from', state.from);
+  if (state.to) params.set('to', state.to);
+
+  const data = await api(`?${params.toString()}`);
   state.meetings = data.data;
   state.totalPages = Math.max(data.totalPages, 1);
   renderMeetingsList();
@@ -399,6 +475,7 @@ async function renderDetail() {
         ${meeting.status === 'recording'
           ? `<button id="finishBtn">Tugatish</button>`
           : ''}
+        <button class="danger" id="deleteMeetingBtn">O'chirish</button>
       </div>
     </div>
 
@@ -447,7 +524,12 @@ async function renderDetail() {
               <td><audio controls preload="none" src="${c.fileUrl}"></audio></td>
               <td>${fmtBytes(c.sizeBytes)}</td>
               <td>${fmtDate(c.uploadedAt)}</td>
-              <td><a class="link" href="${c.fileUrl}" download="chunk-${c.chunkIndex}.m4a">Yuklab olish</a></td>
+              <td>
+                <div class="row-actions">
+                  <a class="link" href="${c.fileUrl}" download="chunk-${c.chunkIndex}.m4a">Yuklab olish</a>
+                  <button class="danger small" data-delete-chunk="${c.chunkIndex}">O'chirish</button>
+                </div>
+              </td>
             </tr>
           `).join('')}
         </tbody>
@@ -470,6 +552,42 @@ async function renderDetail() {
       }
     });
   }
+
+  const deleteMeetingBtn = document.getElementById('deleteMeetingBtn');
+  deleteMeetingBtn.addEventListener('click', async () => {
+    if (!confirm(`"${meeting.title || 'Untitled meeting'}" yig'ilishini butunlay o'chirmoqchimisiz? Barcha audio fayllar ham o'chadi va bu amalni orqaga qaytarib bo'lmaydi.`)) {
+      return;
+    }
+    deleteMeetingBtn.disabled = true;
+    try {
+      await api(`/${state.selectedId}`, { method: 'DELETE' });
+      stopPolling();
+      state.selectedId = null;
+      await loadMeetings();
+      await renderDetail();
+    } catch (err) {
+      alert(err.message);
+      deleteMeetingBtn.disabled = false;
+    }
+  });
+
+  panel.querySelectorAll('[data-delete-chunk]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const chunkIndex = btn.dataset.deleteChunk;
+      if (!confirm(`Chunk #${chunkIndex} o'chirilsinmi? Bu amalni orqaga qaytarib bo'lmaydi.`)) {
+        return;
+      }
+      btn.disabled = true;
+      try {
+        await api(`/${state.selectedId}/chunks/${chunkIndex}`, { method: 'DELETE' });
+        await renderDetail();
+        await loadMeetings();
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+      }
+    });
+  });
 }
 
 function startPolling() {
@@ -488,6 +606,59 @@ function stopPolling() {
 document.getElementById('refreshBtn').addEventListener('click', async () => {
   await loadMeetings();
   if (state.selectedId) await renderDetail();
+});
+
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  if (!confirm("Tizimdan chiqmoqchimisiz?")) return;
+  // HTTP Basic Auth has no real server-side session to end, so the browser
+  // keeps the credentials cached for this origin. Sending a deliberately
+  // wrong Authorization header overwrites that cache; the reload below then
+  // gets a fresh 401 and the browser's native login prompt reappears.
+  try {
+    await fetch(API, {
+      headers: { Authorization: 'Basic ' + btoa('logout:' + Math.random()) },
+    });
+  } catch (e) {}
+  location.reload();
+});
+
+let searchDebounceTimer;
+document.getElementById('searchInput').addEventListener('input', (e) => {
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(() => {
+    state.search = e.target.value.trim();
+    state.page = 1;
+    loadMeetings();
+  }, 300);
+});
+document.getElementById('statusFilter').addEventListener('change', (e) => {
+  state.status = e.target.value;
+  state.page = 1;
+  loadMeetings();
+});
+
+document.getElementById('fromInput').addEventListener('change', (e) => {
+  state.from = e.target.value ? new Date(e.target.value).toISOString() : '';
+  state.page = 1;
+  loadMeetings();
+});
+document.getElementById('toInput').addEventListener('change', (e) => {
+  state.to = e.target.value ? new Date(e.target.value).toISOString() : '';
+  state.page = 1;
+  loadMeetings();
+});
+
+document.getElementById('clearFiltersBtn').addEventListener('click', () => {
+  state.search = '';
+  state.status = '';
+  state.from = '';
+  state.to = '';
+  document.getElementById('searchInput').value = '';
+  document.getElementById('statusFilter').value = '';
+  document.getElementById('fromInput').value = '';
+  document.getElementById('toInput').value = '';
+  state.page = 1;
+  loadMeetings();
 });
 
 document.getElementById('prevPageBtn').addEventListener('click', () => {
