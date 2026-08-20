@@ -22,6 +22,10 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const app = express();
 
+// Correctly resolve req.ip from X-Forwarded-For when deployed behind a
+// reverse proxy (e.g. Nginx) — falls back to the socket address otherwise.
+app.set('trust proxy', true);
+
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

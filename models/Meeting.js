@@ -16,6 +16,14 @@ const meetingSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    deviceName: {
+      type: String,
+      default: null,
+    },
+    ipAddress: {
+      type: String,
+      default: null,
+    },
     finishedAt: {
       type: Date,
       default: null,

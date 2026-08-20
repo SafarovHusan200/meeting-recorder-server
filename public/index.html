@@ -497,6 +497,14 @@ async function renderDetail() {
         <div class="value">${escapeHtml(meeting.createdBy || '—')}</div>
       </div>
       <div class="stat">
+        <div class="label">Qurilma</div>
+        <div class="value">${escapeHtml(meeting.deviceName || '—')}</div>
+      </div>
+      <div class="stat">
+        <div class="label">IP manzil</div>
+        <div class="value">${escapeHtml(meeting.ipAddress || '—')}</div>
+      </div>
+      <div class="stat">
         <div class="label">Yaratildi</div>
         <div class="value">${fmtDate(meeting.createdAt)}</div>
       </div>

@@ -11,12 +11,18 @@ function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function normalizeIp(ip) {
+  return ip && ip.startsWith('::ffff:') ? ip.slice(7) : ip;
+}
+
 const createMeeting = asyncHandler(async (req, res) => {
-  const { title, createdBy } = req.body;
+  const { title, createdBy, deviceName } = req.body;
 
   const meeting = await Meeting.create({
     title,
     createdBy,
+    deviceName,
+    ipAddress: normalizeIp(req.ip),
     status: 'recording',
   });
 
