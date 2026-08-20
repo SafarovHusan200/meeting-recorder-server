@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Meeting Recorder — Dashboard</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1e222b;
+    --border: #2a2f3a;
+    --text: #e6e8ec;
+    --text-dim: #9aa1ad;
+    --accent: #5b8cff;
+    --accent-dim: #2c3a5c;
+    --green: #3ecf8e;
+    --amber: #f5a524;
+    --red: #f16063;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  header h1 {
+    font-size: 18px;
+    margin: 0;
+    font-weight: 600;
+  }
+  header .sub {
+    color: var(--text-dim);
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    height: calc(100vh - 65px);
+  }
+  @media (max-width: 800px) {
+    .layout { grid-template-columns: 1fr; height: auto; }
+  }
+  .panel {
+    overflow-y: auto;
+  }
+  .list-panel {
+    border-right: 1px solid var(--border);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .toolbar {
+    display: flex;
+    gap: 8px;
+  }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  button:hover { opacity: 0.85; }
+  button.secondary {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  button.danger { background: var(--red); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .new-meeting-form {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+  }
+  .new-meeting-form.open { display: flex; }
+  .new-meeting-form input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  .new-meeting-form .row { display: flex; gap: 8px; }
+
+  .meeting-item {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .meeting-item:hover { border-color: var(--accent); }
+  .meeting-item.active { border-color: var(--accent); background: var(--accent-dim); }
+  .meeting-item .title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .meeting-item .title {
+    font-weight: 600;
+    font-size: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .meeting-item .meta {
+    color: var(--text-dim);
+    font-size: 12px;
+    margin-top: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .badge.recording { background: rgba(245,165,36,0.15); color: var(--amber); }
+  .badge.completed { background: rgba(62,207,142,0.15); color: var(--green); }
+
+  .pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  .empty {
+    color: var(--text-dim);
+    font-size: 13px;
+    text-align: center;
+    padding: 40px 12px;
+  }
+
+  .detail-panel {
+    padding: 24px;
+  }
+  .detail-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 20px;
+    gap: 16px;
+  }
+  .detail-header h2 {
+    margin: 0 0 6px 0;
+    font-size: 20px;
+  }
+  .detail-header .id {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-family: monospace;
+  }
+  .detail-actions { display: flex; gap: 8px; }
+
+  .stats-row {
+    display: flex;
+    gap: 24px;
+    margin: 16px 0 24px 0;
+    flex-wrap: wrap;
+  }
+  .stat {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 16px;
+    min-width: 120px;
+  }
+  .stat .label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+  .stat .value { font-size: 16px; font-weight: 600; margin-top: 4px; }
+
+  table.chunks {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  table.chunks th {
+    text-align: left;
+    color: var(--text-dim);
+    font-weight: 500;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  table.chunks td {
+    padding: 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  table.chunks tr:hover td { background: var(--panel-2); }
+  table.chunks audio {
+    height: 32px;
+    max-width: 260px;
+    width: 100%;
+  }
+  .link {
+    color: var(--accent);
+    text-decoration: none;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .link:hover { text-decoration: underline; }
+
+  .placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--text-dim);
+    font-size: 14px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Meeting Recorder — Dashboard</h1>
+    <div class="sub">Yig'ilishlar va audio chunklarni ko'rish, eshitish va yuklab olish</div>
+  </div>
+  <button class="secondary" id="refreshBtn">Yangilash</button>
+</header>
+
+<div class="layout">
+  <div class="panel list-panel">
+    <div class="toolbar">
+      <button id="newMeetingBtn" style="flex:1">+ Yangi yig'ilish</button>
+    </div>
+
+    <div class="new-meeting-form" id="newMeetingForm">
+      <input type="text" id="newTitle" placeholder="Sarlavha (ixtiyoriy)" />
+      <input type="text" id="newCreatedBy" placeholder="Yaratuvchi (ixtiyoriy)" />
+      <div class="row">
+        <button id="createBtn" style="flex:1">Yaratish</button>
+        <button class="secondary" id="cancelCreateBtn">Bekor qilish</button>
+      </div>
+    </div>
+
+    <div id="meetingsList"></div>
+
+    <div class="pagination">
+      <button class="secondary" id="prevPageBtn">‹ Oldingi</button>
+      <span id="pageInfo">1 / 1</span>
+      <button class="secondary" id="nextPageBtn">Keyingi ›</button>
+    </div>
+  </div>
+
+  <div class="panel detail-panel" id="detailPanel">
+    <div class="placeholder">Yig'ilishni tanlang</div>
+  </div>
+</div>
+
+<script>
+const API = '/api/meetings';
+
+let state = {
+  page: 1,
+  limit: 10,
+  totalPages: 1,
+  meetings: [],
+  selectedId: null,
+  pollTimer: null,
+};
+
+function fmtDate(d) {
+  if (!d) return '—';
+  const date = new Date(d);
+  return date.toLocaleString('uz-UZ', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+function fmtBytes(n) {
+  if (n == null) return '—';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+async function api(path, opts) {
+  const res = await fetch(API + path, opts);
+  let body = null;
+  try { body = await res.json(); } catch (e) {}
+  if (!res.ok) {
+    throw new Error((body && body.error) || `Request failed: ${res.status}`);
+  }
+  return body;
+}
+
+async function loadMeetings() {
+  const data = await api(`?page=${state.page}&limit=${state.limit}`);
+  state.meetings = data.data;
+  state.totalPages = Math.max(data.totalPages, 1);
+  renderMeetingsList();
+  renderPagination();
+}
+
+function renderPagination() {
+  document.getElementById('pageInfo').textContent = `${state.page} / ${state.totalPages}`;
+  document.getElementById('prevPageBtn').disabled = state.page <= 1;
+  document.getElementById('nextPageBtn').disabled = state.page >= state.totalPages;
+}
+
+function renderMeetingsList() {
+  const container = document.getElementById('meetingsList');
+  if (!state.meetings.length) {
+    container.innerHTML = '<div class="empty">Yig\'ilishlar topilmadi</div>';
+    return;
+  }
+  container.innerHTML = state.meetings.map(m => `
+    <div class="meeting-item ${m._id === state.selectedId ? 'active' : ''}" data-id="${m._id}">
+      <div class="title-row">
+        <span class="title">${escapeHtml(m.title || 'Untitled meeting')}</span>
+        <span class="badge ${m.status}">${m.status === 'recording' ? 'yozilmoqda' : 'tugallangan'}</span>
+      </div>
+      <div class="meta">
+        <span>${m.chunkCount} chunk</span>
+        <span>${fmtDate(m.createdAt)}</span>
+      </div>
+    </div>
+  `).join('');
+
+  container.querySelectorAll('.meeting-item').forEach(el => {
+    el.addEventListener('click', () => selectMeeting(el.dataset.id));
+  });
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function selectMeeting(id) {
+  state.selectedId = id;
+  renderMeetingsList();
+  stopPolling();
+  await renderDetail();
+  const meeting = state.meetings.find(m => m._id === id);
+  if (meeting && meeting.status === 'recording') {
+    startPolling();
+  }
+}
+
+async function renderDetail() {
+  const panel = document.getElementById('detailPanel');
+  if (!state.selectedId) {
+    panel.innerHTML = '<div class="placeholder">Yig\'ilishni tanlang</div>';
+    return;
+  }
+
+  let meeting;
+  try {
+    meeting = await api(`/${state.selectedId}`);
+  } catch (err) {
+    panel.innerHTML = `<div class="placeholder">Xatolik: ${escapeHtml(err.message)}</div>`;
+    return;
+  }
+
+  const totalSize = meeting.chunks.reduce((acc, c) => acc + (c.sizeBytes || 0), 0);
+
+  panel.innerHTML = `
+    <div class="detail-header">
+      <div>
+        <h2>${escapeHtml(meeting.title || 'Untitled meeting')}</h2>
+        <div class="id">${meeting._id}</div>
+      </div>
+      <div class="detail-actions">
+        ${meeting.status === 'recording'
+          ? `<button id="finishBtn">Tugatish</button>`
+          : ''}
+      </div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat">
+        <div class="label">Holat</div>
+        <div class="value"><span class="badge ${meeting.status}">${meeting.status === 'recording' ? 'yozilmoqda' : 'tugallangan'}</span></div>
+      </div>
+      <div class="stat">
+        <div class="label">Chunklar</div>
+        <div class="value">${meeting.chunkCount}</div>
+      </div>
+      <div class="stat">
+        <div class="label">Umumiy hajm</div>
+        <div class="value">${fmtBytes(totalSize)}</div>
+      </div>
+      <div class="stat">
+        <div class="label">Yaratuvchi</div>
+        <div class="value">${escapeHtml(meeting.createdBy || '—')}</div>
+      </div>
+      <div class="stat">
+        <div class="label">Yaratildi</div>
+        <div class="value">${fmtDate(meeting.createdAt)}</div>
+      </div>
+      <div class="stat">
+        <div class="label">Tugadi</div>
+        <div class="value">${fmtDate(meeting.finishedAt)}</div>
+      </div>
+    </div>
+
+    ${meeting.chunks.length ? `
+      <table class="chunks">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Ijro</th>
+            <th>Hajm</th>
+            <th>Yuklandi</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${meeting.chunks.map(c => `
+            <tr>
+              <td>${c.chunkIndex}</td>
+              <td><audio controls preload="none" src="${c.fileUrl}"></audio></td>
+              <td>${fmtBytes(c.sizeBytes)}</td>
+              <td>${fmtDate(c.uploadedAt)}</td>
+              <td><a class="link" href="${c.fileUrl}" download="chunk-${c.chunkIndex}.m4a">Yuklab olish</a></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    ` : '<div class="empty">Hali chunk yuklanmagan</div>'}
+  `;
+
+  const finishBtn = document.getElementById('finishBtn');
+  if (finishBtn) {
+    finishBtn.addEventListener('click', async () => {
+      finishBtn.disabled = true;
+      try {
+        await api(`/${state.selectedId}/finish`, { method: 'POST' });
+        stopPolling();
+        await loadMeetings();
+        await renderDetail();
+      } catch (err) {
+        alert(err.message);
+        finishBtn.disabled = false;
+      }
+    });
+  }
+}
+
+function startPolling() {
+  state.pollTimer = setInterval(async () => {
+    await renderDetail();
+  }, 5000);
+}
+
+function stopPolling() {
+  if (state.pollTimer) {
+    clearInterval(state.pollTimer);
+    state.pollTimer = null;
+  }
+}
+
+document.getElementById('refreshBtn').addEventListener('click', async () => {
+  await loadMeetings();
+  if (state.selectedId) await renderDetail();
+});
+
+document.getElementById('prevPageBtn').addEventListener('click', () => {
+  if (state.page > 1) { state.page--; loadMeetings(); }
+});
+document.getElementById('nextPageBtn').addEventListener('click', () => {
+  if (state.page < state.totalPages) { state.page++; loadMeetings(); }
+});
+
+document.getElementById('newMeetingBtn').addEventListener('click', () => {
+  document.getElementById('newMeetingForm').classList.toggle('open');
+});
+document.getElementById('cancelCreateBtn').addEventListener('click', () => {
+  document.getElementById('newMeetingForm').classList.remove('open');
+});
+document.getElementById('createBtn').addEventListener('click', async () => {
+  const title = document.getElementById('newTitle').value.trim();
+  const createdBy = document.getElementById('newCreatedBy').value.trim();
+  const btn = document.getElementById('createBtn');
+  btn.disabled = true;
+  try {
+    const meeting = await api('', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: title || undefined, createdBy: createdBy || undefined }),
+    });
+    document.getElementById('newTitle').value = '';
+    document.getElementById('newCreatedBy').value = '';
+    document.getElementById('newMeetingForm').classList.remove('open');
+    state.page = 1;
+    await loadMeetings();
+    await selectMeeting(meeting._id);
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+loadMeetings();
+</script>
+
+</body>
+</html>
